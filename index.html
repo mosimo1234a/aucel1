@@ -1,0 +1,981 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TempoTune - 정밀 오디오 배속 플레이어</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Pretendard & Inter 폰트 (토스/모던 한국어 UI 스타일) -->
+    <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Pretendard', 'Inter', '-apple-system', 'BlinkMacSystemFont', 'system-ui', 'Roboto', 'sans-serif'],
+                        mono: ['Inter', 'monospace'],
+                    },
+                    colors: {
+                        toss: {
+                            bg: '#F2F4F6',
+                            card: '#FFFFFF',
+                            blue: '#3182F6',
+                            blueHover: '#1B64DA',
+                            blueLight: '#E8F3FF',
+                            textMain: '#191F28',
+                            textSub: '#4E5968',
+                            textMuted: '#8B95A1',
+                            border: '#E5E8EB',
+                            surface: '#F9FAFB'
+                        }
+                    },
+                    boxShadow: {
+                        'toss': '0 4px 24px rgba(0, 0, 0, 0.04)',
+                        'toss-hover': '0 8px 30px rgba(0, 0, 0, 0.07)',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* 커스텀 슬라이더 스타일 (토스 스타일의 깔끔한 트랙 & 썸) */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: transparent;
+            cursor: pointer;
+        }
+
+        /* 트랙 스타일 */
+        input[type="range"]::-webkit-slider-runnable-track {
+            height: 6px;
+            border-radius: 999px;
+            background: #E5E8EB;
+        }
+        input[type="range"]::-moz-range-track {
+            height: 6px;
+            border-radius: 999px;
+            background: #E5E8EB;
+        }
+
+        /* 썸(핸들) 스타일 */
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            margin-top: -7px;
+            background-color: #FFFFFF;
+            border: 2.5px solid #3182F6;
+            height: 20px;
+            width: 20px;
+            border-radius: 50%;
+            box-shadow: 0 2px 6px rgba(49, 130, 246, 0.25);
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+        input[type="range"]::-moz-range-thumb {
+            background-color: #FFFFFF;
+            border: 2.5px solid #3182F6;
+            height: 20px;
+            width: 20px;
+            border-radius: 50%;
+            box-shadow: 0 2px 6px rgba(49, 130, 246, 0.25);
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+
+        input[type="range"]:hover::-webkit-slider-thumb {
+            transform: scale(1.12);
+            box-shadow: 0 3px 10px rgba(49, 130, 246, 0.4);
+        }
+        input[type="range"]:active::-webkit-slider-thumb {
+            transform: scale(1.18);
+            background-color: #3182F6;
+        }
+
+        /* 볼륨 슬라이더 전용 작은 썸 */
+        .volume-slider::-webkit-slider-runnable-track {
+            height: 4px;
+        }
+        .volume-slider::-webkit-slider-thumb {
+            height: 14px;
+            width: 14px;
+            margin-top: -5px;
+            border-width: 2px;
+        }
+
+        /* 숫자 입력 화살표 숨김 */
+        input[type="number"]::-webkit-inner-spin-button,
+        input[type="number"]::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        input[type="number"] {
+            -moz-appearance: textfield;
+        }
+
+        /* 토글 스위치 애니메이션 */
+        .toggle-checkbox:checked {
+            right: 0;
+            border-color: #3182F6;
+        }
+        .toggle-checkbox:checked + .toggle-label {
+            background-color: #3182F6;
+        }
+
+        /* 탭 하이라이트 제거 */
+        * {
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* 부드러운 페이드인 */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in {
+            animation: fadeIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+    </style>
+</head>
+<body class="bg-toss-bg text-toss-textMain min-h-screen flex flex-col justify-between antialiased selection:bg-toss-blueLight selection:text-toss-blue">
+
+    <!-- 상단 헤더 -->
+    <header class="w-full max-w-2xl mx-auto pt-6 pb-2 px-4 sm:px-6 flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-2xl bg-gradient-to-tr from-toss-blue to-[#5B9DFF] flex items-center justify-center text-white shadow-sm">
+                <i data-lucide="gauge" class="w-5 h-5"></i>
+            </div>
+            <div>
+                <h1 class="text-lg font-bold tracking-tight text-toss-textMain leading-none">TempoTune</h1>
+                <p class="text-xs text-toss-textMuted mt-0.5 font-medium">0.01x 초정밀 오디오 배속기</p>
+            </div>
+        </div>
+        
+        <!-- 단축키 안내 툴팁 버튼 -->
+        <button id="shortcutHelpBtn" type="button" class="text-xs font-medium text-toss-textSub hover:text-toss-textMain bg-white/80 hover:bg-white px-3 py-1.5 rounded-full border border-toss-border/80 transition flex items-center gap-1.5 shadow-2xs">
+            <i data-lucide="keyboard" class="w-3.5 h-3.5 text-toss-blue"></i>
+            <span>단축키</span>
+        </button>
+    </header>
+
+    <!-- 단축키 안내 모달/배너 (토글형) -->
+    <div id="shortcutPanel" class="hidden w-full max-w-2xl mx-auto px-4 sm:px-6 mb-2 animate-fade-in">
+        <div class="bg-white rounded-2xl p-4 shadow-toss border border-toss-border/60 text-xs text-toss-textSub flex flex-wrap gap-y-2 gap-x-5 justify-between items-center">
+            <div class="flex items-center gap-1.5"><kbd class="px-2 py-0.5 bg-toss-bg rounded-md font-mono font-semibold text-toss-textMain">Space</kbd> 재생/일시정지</div>
+            <div class="flex items-center gap-1.5"><kbd class="px-2 py-0.5 bg-toss-bg rounded-md font-mono font-semibold text-toss-textMain">←</kbd> <kbd class="px-2 py-0.5 bg-toss-bg rounded-md font-mono font-semibold text-toss-textMain">→</kbd> 5초 이동</div>
+            <div class="flex items-center gap-1.5"><kbd class="px-2 py-0.5 bg-toss-bg rounded-md font-mono font-semibold text-toss-textMain">↑</kbd> <kbd class="px-2 py-0.5 bg-toss-bg rounded-md font-mono font-semibold text-toss-textMain">↓</kbd> ±0.01x 조절</div>
+            <div class="flex items-center gap-1.5"><kbd class="px-2 py-0.5 bg-toss-bg rounded-md font-mono font-semibold text-toss-textMain">R</kbd> 1.00x 초기화</div>
+        </div>
+    </div>
+
+    <!-- 토스트 알림 컨테이너 -->
+    <div id="toastContainer" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 pointer-events-none flex flex-col gap-2 items-center"></div>
+
+    <!-- 메인 컨텐츠 영역 -->
+    <main class="w-full max-w-2xl mx-auto px-4 sm:px-6 py-4 flex-1 flex flex-col gap-4">
+
+        <!-- 1. 오디오 업로드 카드 (초기 화면) -->
+        <section id="uploadSection" class="bg-toss-card rounded-[28px] p-8 sm:p-12 shadow-toss border border-white transition-all duration-300 flex flex-col items-center justify-center text-center min-h-[340px] cursor-pointer group hover:shadow-toss-hover relative overflow-hidden">
+            <input type="file" id="audioFileInput" accept="audio/*" class="hidden" />
+            
+            <!-- 드래그 오버레이 -->
+            <div id="dragOverlay" class="hidden absolute inset-0 bg-toss-blueLight/90 backdrop-blur-xs border-2 border-dashed border-toss-blue rounded-[28px] flex flex-col items-center justify-center z-10 transition-all">
+                <div class="w-16 h-16 rounded-full bg-toss-blue text-white flex items-center justify-center mb-3 animate-bounce">
+                    <i data-lucide="arrow-down-to-line" class="w-8 h-8"></i>
+                </div>
+                <p class="text-lg font-bold text-toss-blue">여기에 오디오 파일을 놓으세요</p>
+            </div>
+
+            <div class="w-16 h-16 rounded-3xl bg-toss-blueLight text-toss-blue flex items-center justify-center mb-5 group-hover:scale-105 transition-transform duration-200">
+                <i data-lucide="music" class="w-8 h-8"></i>
+            </div>
+            <h2 class="text-xl sm:text-2xl font-bold text-toss-textMain mb-2 tracking-tight">
+                오디오 파일을 업로드하세요
+            </h2>
+            <p class="text-sm sm:text-base text-toss-textSub mb-7 max-w-sm leading-relaxed">
+                파일을 이곳으로 드래그하거나 클릭하여 선택하세요.<br/>
+                <span class="text-xs text-toss-textMuted">MP3, WAV, OGG, M4A, FLAC 등 모든 오디오 지원</span>
+            </p>
+            <button type="button" class="bg-toss-blue hover:bg-toss-blueHover active:scale-[0.98] text-white font-semibold text-sm sm:text-base px-7 py-3.5 rounded-2xl transition shadow-sm shadow-toss-blue/25 flex items-center gap-2">
+                <i data-lucide="folder-open" class="w-4 h-4"></i>
+                <span>기기에서 파일 선택</span>
+            </button>
+        </section>
+
+        <!-- 2. 플레이어 & 배속 컨트롤 대시보드 (파일 업로드 후 표시) -->
+        <div id="playerDashboard" class="hidden flex-col gap-4 animate-fade-in">
+            
+            <!-- 상단: 파일 정보 & 시각화 & 메인 플레이어 카드 -->
+            <section class="bg-toss-card rounded-[28px] p-6 sm:p-7 shadow-toss">
+                
+                <!-- 파일 메타데이터 헤더 -->
+                <div class="flex items-center justify-between gap-3 pb-5 border-b border-toss-border/70">
+                    <div class="flex items-center gap-3.5 min-w-0">
+                        <div class="w-11 h-11 rounded-2xl bg-toss-blueLight text-toss-blue flex items-center justify-center shrink-0">
+                            <i data-lucide="file-audio" class="w-5 h-5"></i>
+                        </div>
+                        <div class="min-w-0">
+                            <h2 id="fileNameDisplay" class="text-base font-bold text-toss-textMain truncate" title="파일명">audio_sample.mp3</h2>
+                            <div class="flex items-center gap-2 text-xs text-toss-textMuted mt-0.5 font-medium">
+                                <span id="fileSizeDisplay">0.0 MB</span>
+                                <span>•</span>
+                                <span>원본 길이 <span id="originalDurationBadge" class="text-toss-textSub font-semibold">00:00</span></span>
+                            </div>
+                        </div>
+                    </div>
+                    <button id="changeFileBtn" type="button" class="shrink-0 text-xs font-semibold text-toss-textSub hover:text-toss-blue bg-toss-bg hover:bg-toss-blueLight px-3.5 py-2 rounded-xl transition flex items-center gap-1.5">
+                        <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                        <span>파일 변경</span>
+                    </button>
+                </div>
+
+                <!-- 실시간 오디오 비주얼라이저 (캔버스) -->
+                <div class="my-5 relative h-24 sm:h-28 w-full bg-toss-surface rounded-2xl overflow-hidden border border-toss-border/50 flex items-center justify-center">
+                    <canvas id="visualizerCanvas" class="w-full h-full block"></canvas>
+                    <div id="visualizerIdleText" class="absolute inset-0 flex items-center justify-center text-xs font-medium text-toss-textMuted pointer-events-none">
+                        재생 버튼을 누르면 사운드 파형이 표시됩니다
+                    </div>
+                </div>
+
+                <!-- 탐색 바 (Seek Bar) & 시간 표시 -->
+                <div class="mb-5">
+                    <div class="relative flex items-center">
+                        <input type="range" id="seekSlider" min="0" max="100" value="0" step="0.01" class="w-full z-10" aria-label="재생 위치 탐색" />
+                    </div>
+                    <div class="flex justify-between items-center text-xs font-mono font-medium mt-2">
+                        <div class="flex items-center gap-1.5">
+                            <span id="currentTimeDisplay" class="text-toss-textMain font-semibold">00:00</span>
+                            <span class="text-toss-textMuted">/</span>
+                            <span id="totalDurationDisplay" class="text-toss-textSub">00:00</span>
+                        </div>
+                        <div class="text-toss-blue bg-toss-blueLight/70 px-2 py-0.5 rounded-md font-sans text-[11px] font-semibold">
+                            배속 적용 길이: <span id="adjustedDurationDisplay" class="font-mono">00:00</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 오디오 컨트롤 버튼 행 -->
+                <div class="flex items-center justify-between pt-1">
+                    <!-- 좌측: 반복 재생 버튼 -->
+                    <button id="loopBtn" type="button" title="반복 재생 (Loop)" class="w-10 h-10 rounded-xl flex items-center justify-center text-toss-textMuted hover:text-toss-textMain hover:bg-toss-bg transition relative">
+                        <i data-lucide="repeat" class="w-5 h-5"></i>
+                        <span id="loopIndicator" class="hidden absolute bottom-1.5 w-1 h-1 rounded-full bg-toss-blue"></span>
+                    </button>
+
+                    <!-- 중앙: 5초 뒤로 / 재생-일시정지 / 5초 앞으로 -->
+                    <div class="flex items-center gap-4 sm:gap-6">
+                        <button id="rewindBtn" type="button" title="5초 뒤로 (←)" class="w-11 h-11 rounded-2xl flex flex-col items-center justify-center text-toss-textSub hover:text-toss-textMain hover:bg-toss-bg active:scale-95 transition">
+                            <i data-lucide="rotate-ccw" class="w-5 h-5"></i>
+                            <span class="text-[10px] font-bold mt-0.5 leading-none">-5s</span>
+                        </button>
+
+                        <button id="playPauseBtn" type="button" title="재생 / 일시정지 (Space)" class="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-toss-blue hover:bg-toss-blueHover active:scale-95 text-white flex items-center justify-center shadow-lg shadow-toss-blue/30 transition">
+                            <i id="playIcon" data-lucide="play" class="w-7 h-7 fill-current ml-0.5"></i>
+                            <i id="pauseIcon" data-lucide="pause" class="w-7 h-7 fill-current hidden"></i>
+                        </button>
+
+                        <button id="forwardBtn" type="button" title="5초 앞으로 (→)" class="w-11 h-11 rounded-2xl flex flex-col items-center justify-center text-toss-textSub hover:text-toss-textMain hover:bg-toss-bg active:scale-95 transition">
+                            <i data-lucide="rotate-cw" class="w-5 h-5"></i>
+                            <span class="text-[10px] font-bold mt-0.5 leading-none">+5s</span>
+                        </button>
+                    </div>
+
+                    <!-- 우측: 볼륨 컨트롤 -->
+                    <div class="flex items-center gap-2 group relative">
+                        <button id="muteBtn" type="button" title="음소거" class="w-10 h-10 rounded-xl flex items-center justify-center text-toss-textSub hover:text-toss-textMain hover:bg-toss-bg transition">
+                            <i id="volumeIcon" data-lucide="volume-2" class="w-5 h-5"></i>
+                        </button>
+                        <div class="hidden sm:flex items-center w-20">
+                            <input type="range" id="volumeSlider" min="0" max="1" step="0.01" value="1" class="w-full volume-slider" aria-label="볼륨 조절" />
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 하단: 0.01배 정밀 재생 속도 컨트롤 카드 -->
+            <section class="bg-toss-card rounded-[28px] p-6 sm:p-7 shadow-toss">
+                <div class="flex items-center justify-between mb-5">
+                    <div>
+                        <h3 class="text-base font-bold text-toss-textMain flex items-center gap-2">
+                            <span>정밀 재생 속도</span>
+                            <span class="text-[11px] font-semibold text-toss-blue bg-toss-blueLight px-2 py-0.5 rounded-full">0.01x 단위</span>
+                        </h3>
+                        <p class="text-xs text-toss-textMuted mt-0.5">슬라이더, 버튼 또는 숫자를 직접 입력해 조절하세요</p>
+                    </div>
+                    <button id="resetSpeedBtn" type="button" class="text-xs font-semibold text-toss-textSub hover:text-toss-blue bg-toss-bg hover:bg-toss-blueLight px-3 py-1.5 rounded-xl transition">
+                        1.00x 초기화
+                    </button>
+                </div>
+
+                <!-- 배속 수치 디스플레이 & 직접 입력 박스 -->
+                <div class="bg-toss-surface rounded-2xl p-4 sm:p-5 border border-toss-border/60 mb-5 flex flex-col sm:flex-row items-center justify-between gap-4">
+                    <div class="flex items-baseline gap-1">
+                        <div class="relative inline-flex items-center">
+                            <input type="number" id="speedNumberInput" min="0.10" max="4.00" step="0.01" value="1.00" 
+                                   class="w-28 text-center text-3xl sm:text-4xl font-extrabold font-mono text-toss-blue bg-white border border-toss-border focus:border-toss-blue focus:ring-2 focus:ring-toss-blue/20 rounded-xl py-1.5 px-2 outline-none transition" 
+                                   aria-label="배속 직접 입력" />
+                        </div>
+                        <span class="text-xl font-bold text-toss-textSub ml-1">x</span>
+                    </div>
+
+                    <!-- 0.01 / 0.10 미세 조절 버튼 그룹 -->
+                    <div class="flex items-center gap-1.5 sm:gap-2 w-full sm:w-auto justify-center">
+                        <button type="button" data-delta="-0.10" class="speed-step-btn flex-1 sm:flex-initial px-3 py-2.5 rounded-xl bg-white hover:bg-toss-blueLight text-toss-textSub hover:text-toss-blue border border-toss-border/80 font-mono text-xs font-bold active:scale-95 transition shadow-2xs">
+                            -0.10
+                        </button>
+                        <button type="button" data-delta="-0.01" class="speed-step-btn flex-1 sm:flex-initial px-3 py-2.5 rounded-xl bg-white hover:bg-toss-blueLight text-toss-textMain hover:text-toss-blue border border-toss-border/80 font-mono text-xs font-bold active:scale-95 transition shadow-2xs">
+                            -0.01
+                        </button>
+                        <button type="button" data-delta="0.01" class="speed-step-btn flex-1 sm:flex-initial px-3 py-2.5 rounded-xl bg-white hover:bg-toss-blueLight text-toss-textMain hover:text-toss-blue border border-toss-border/80 font-mono text-xs font-bold active:scale-95 transition shadow-2xs">
+                            +0.01
+                        </button>
+                        <button type="button" data-delta="0.10" class="speed-step-btn flex-1 sm:flex-initial px-3 py-2.5 rounded-xl bg-white hover:bg-toss-blueLight text-toss-textSub hover:text-toss-blue border border-toss-border/80 font-mono text-xs font-bold active:scale-95 transition shadow-2xs">
+                            +0.10
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 0.01 단위 배속 슬라이더 (0.10x ~ 4.00x) -->
+                <div class="mb-6">
+                    <input type="range" id="speedSlider" min="0.10" max="4.00" step="0.01" value="1.00" class="w-full" aria-label="배속 슬라이더" />
+                    <div class="flex justify-between text-[11px] font-mono text-toss-textMuted mt-1.5 px-0.5">
+                        <span>0.10x</span>
+                        <span>1.00x</span>
+                        <span>2.00x</span>
+                        <span>3.00x</span>
+                        <span>4.00x</span>
+                    </div>
+                </div>
+
+                <!-- 빠른 배속 프리셋 버튼 -->
+                <div class="mb-6">
+                    <span class="block text-xs font-semibold text-toss-textSub mb-2.5">자주 쓰는 배속 프리셋</span>
+                    <div class="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                        <button type="button" data-preset="0.50" class="preset-btn py-2 rounded-xl text-xs font-mono font-semibold bg-toss-bg text-toss-textSub hover:bg-toss-blueLight hover:text-toss-blue transition">0.50x</button>
+                        <button type="button" data-preset="0.75" class="preset-btn py-2 rounded-xl text-xs font-mono font-semibold bg-toss-bg text-toss-textSub hover:bg-toss-blueLight hover:text-toss-blue transition">0.75x</button>
+                        <button type="button" data-preset="1.00" class="preset-btn py-2 rounded-xl text-xs font-mono font-semibold bg-toss-blue text-white transition">1.00x</button>
+                        <button type="button" data-preset="1.25" class="preset-btn py-2 rounded-xl text-xs font-mono font-semibold bg-toss-bg text-toss-textSub hover:bg-toss-blueLight hover:text-toss-blue transition">1.25x</button>
+                        <button type="button" data-preset="1.50" class="preset-btn py-2 rounded-xl text-xs font-mono font-semibold bg-toss-bg text-toss-textSub hover:bg-toss-blueLight hover:text-toss-blue transition">1.50x</button>
+                        <button type="button" data-preset="2.00" class="preset-btn py-2 rounded-xl text-xs font-mono font-semibold bg-toss-bg text-toss-textSub hover:bg-toss-blueLight hover:text-toss-blue transition">2.00x</button>
+                    </div>
+                </div>
+
+                <!-- 피치 보정 (음높이 유지) 토글 옵션 -->
+                <div class="pt-5 border-t border-toss-border/70 flex items-center justify-between gap-4">
+                    <div>
+                        <div class="text-sm font-bold text-toss-textMain">음높이(피치) 유지</div>
+                        <div class="text-xs text-toss-textMuted mt-0.5">켜면 속도를 바꿔도 목소리 톤이 변하지 않습니다</div>
+                    </div>
+                    <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                        <input type="checkbox" id="preservePitchToggle" class="sr-only peer" checked>
+                        <div class="w-12 h-7 bg-toss-border peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-white after:rounded-full after:h-[22px] after:w-[22px] after:shadow-xs after:transition-all peer-checked:bg-toss-blue"></div>
+                    </label>
+                </div>
+            </section>
+        </div>
+
+    </main>
+
+    <!-- 푸터 -->
+    <footer class="w-full max-w-2xl mx-auto py-5 px-4 sm:px-6 text-center text-xs text-toss-textMuted">
+        업로드한 오디오 파일은 서버로 전송되지 않고 브라우저 내에서만 안전하게 처리됩니다.
+    </footer>
+
+    <!-- 숨겨진 오디오 엘리먼트 -->
+    <audio id="audioElement" preload="metadata"></audio>
+
+    <script>
+        // Lucide 아이콘 초기화
+        lucide.createIcons();
+
+        // DOM 요소 참조
+        const uploadSection = document.getElementById('uploadSection');
+        const dragOverlay = document.getElementById('dragOverlay');
+        const audioFileInput = document.getElementById('audioFileInput');
+        const playerDashboard = document.getElementById('playerDashboard');
+        const changeFileBtn = document.getElementById('changeFileBtn');
+        
+        const fileNameDisplay = document.getElementById('fileNameDisplay');
+        const fileSizeDisplay = document.getElementById('fileSizeDisplay');
+        const originalDurationBadge = document.getElementById('originalDurationBadge');
+        
+        const audioElement = document.getElementById('audioElement');
+        const playPauseBtn = document.getElementById('playPauseBtn');
+        const playIcon = document.getElementById('playIcon');
+        const pauseIcon = document.getElementById('pauseIcon');
+        const rewindBtn = document.getElementById('rewindBtn');
+        const forwardBtn = document.getElementById('forwardBtn');
+        const loopBtn = document.getElementById('loopBtn');
+        const loopIndicator = document.getElementById('loopIndicator');
+        
+        const muteBtn = document.getElementById('muteBtn');
+        const volumeIcon = document.getElementById('volumeIcon');
+        const volumeSlider = document.getElementById('volumeSlider');
+        
+        const seekSlider = document.getElementById('seekSlider');
+        const currentTimeDisplay = document.getElementById('currentTimeDisplay');
+        const totalDurationDisplay = document.getElementById('totalDurationDisplay');
+        const adjustedDurationDisplay = document.getElementById('adjustedDurationDisplay');
+        
+        const speedNumberInput = document.getElementById('speedNumberInput');
+        const speedSlider = document.getElementById('speedSlider');
+        const resetSpeedBtn = document.getElementById('resetSpeedBtn');
+        const speedStepBtns = document.querySelectorAll('.speed-step-btn');
+        const presetBtns = document.querySelectorAll('.preset-btn');
+        const preservePitchToggle = document.getElementById('preservePitchToggle');
+        
+        const shortcutHelpBtn = document.getElementById('shortcutHelpBtn');
+        const shortcutPanel = document.getElementById('shortcutPanel');
+        const toastContainer = document.getElementById('toastContainer');
+        
+        const visualizerCanvas = document.getElementById('visualizerCanvas');
+        const visualizerIdleText = document.getElementById('visualizerIdleText');
+        const canvasCtx = visualizerCanvas.getContext('2d');
+
+        // 상태 변수
+        let currentObjectUrl = null;
+        let currentSpeed = 1.00;
+        let isSeeking = false;
+        let isLooping = false;
+        let lastVolume = 1.0;
+
+        // Web Audio API 비주얼라이저 관련 변수
+        let audioCtx = null;
+        let analyser = null;
+        let sourceNode = null;
+        let animationFrameId = null;
+        let isAudioContextInitialized = false;
+
+        // 유틸리티: 시간 포맷 (초 -> MM:SS 또는 HH:MM:SS)
+        function formatTime(seconds) {
+            if (!isFinite(seconds) || isNaN(seconds) || seconds < 0) return '00:00';
+            const hrs = Math.floor(seconds / 3600);
+            const mins = Math.floor((seconds % 3600) / 60);
+            const secs = Math.floor(seconds % 60);
+            
+            const minsStr = String(mins).padStart(2, '0');
+            const secsStr = String(secs).padStart(2, '0');
+            
+            if (hrs > 0) {
+                return `${hrs}:${minsStr}:${secsStr}`;
+            }
+            return `${minsStr}:${secsStr}`;
+        }
+
+        // 유틸리티: 파일 크기 포맷
+        function formatFileSize(bytes) {
+            if (bytes === 0) return '0 Bytes';
+            const k = 1024;
+            const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+        }
+
+        // 유틸리티: 토스트 메시지 표시 (alert 대체)
+        function showToast(message) {
+            const toast = document.createElement('div');
+            toast.className = 'bg-toss-textMain/90 backdrop-blur-md text-white text-xs font-medium px-4 py-2.5 rounded-full shadow-lg animate-fade-in transition-opacity duration-300';
+            toast.textContent = message;
+            toastContainer.appendChild(toast);
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                setTimeout(() => toast.remove(), 300);
+            }, 2200);
+        }
+
+        // 슬라이더 진행률 배경 채우기 업데이트
+        function updateSliderBackground(slider, activeColor = '#3182F6', trackColor = '#E5E8EB') {
+            const min = parseFloat(slider.min) || 0;
+            const max = parseFloat(slider.max) || 100;
+            const val = parseFloat(slider.value) || 0;
+            const percentage = ((val - min) / (max - min)) * 100;
+            slider.style.background = `linear-gradient(to right, ${activeColor} 0%, ${activeColor} ${percentage}%, ${trackColor} ${percentage}%, ${trackColor} 100%)`;
+            slider.style.borderRadius = '999px';
+            slider.style.height = slider.classList.contains('volume-slider') ? '4px' : '6px';
+        }
+
+        // Web Audio API 초기화 (사용자 인터랙션 시 호출)
+        function initAudioVisualizer() {
+            if (isAudioContextInitialized) {
+                if (audioCtx && audioCtx.state === 'suspended') {
+                    audioCtx.resume();
+                }
+                return;
+            }
+            try {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                audioCtx = new AudioContext();
+                analyser = audioCtx.createAnalyser();
+                analyser.fftSize = 128; // 부드러운 바 형태를 위한 적절한 해상도
+                analyser.smoothingTimeConstant = 0.82;
+
+                sourceNode = audioCtx.createMediaElementSource(audioElement);
+                sourceNode.connect(analyser);
+                analyser.connect(audioCtx.destination);
+                isAudioContextInitialized = true;
+            } catch (e) {
+                console.warn('Web Audio API 초기화 제한:', e);
+            }
+        }
+
+        // 캔버스 반응형 리사이징
+        function resizeCanvas() {
+            const rect = visualizerCanvas.parentElement.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            visualizerCanvas.width = rect.width * dpr;
+            visualizerCanvas.height = rect.height * dpr;
+            canvasCtx.scale(dpr, dpr);
+        }
+        window.addEventListener('resize', resizeCanvas);
+
+        // 비주얼라이저 렌더링 루프
+        function renderVisualizer() {
+            const rect = visualizerCanvas.parentElement.getBoundingClientRect();
+            const width = rect.width;
+            const height = rect.height;
+
+            canvasCtx.clearRect(0, 0, width, height);
+
+            if (!analyser || audioElement.paused) {
+                // 정지 상태일 때 잔잔한 중앙 기준선 표시
+                canvasCtx.beginPath();
+                canvasCtx.strokeStyle = '#E5E8EB';
+                canvasCtx.lineWidth = 2;
+                canvasCtx.moveTo(20, height / 2);
+                canvasCtx.lineTo(width - 20, height / 2);
+                canvasCtx.stroke();
+                return;
+            }
+
+            const bufferLength = analyser.frequencyBinCount;
+            const dataArray = new Uint8Array(bufferLength);
+            analyser.getByteFrequencyData(dataArray);
+
+            // 대칭형 파형 막대 그리기 (토스 블루 그라데이션)
+            const usableBins = Math.floor(bufferLength * 0.75); // 고주파 빈 영역 제외
+            const totalBars = usableBins;
+            const gap = 4;
+            const barWidth = Math.max(3, (width - 40 - (totalBars - 1) * gap) / totalBars);
+            const startX = (width - (totalBars * barWidth + (totalBars - 1) * gap)) / 2;
+
+            const gradient = canvasCtx.createLinearGradient(0, 0, 0, height);
+            gradient.addColorStop(0, '#60A5FA');
+            gradient.addColorStop(0.5, '#3182F6');
+            gradient.addColorStop(1, '#60A5FA');
+            canvasCtx.fillStyle = gradient;
+
+            for (let i = 0; i < totalBars; i++) {
+                // 중앙이 높고 양끝이 자연스럽게 낮아지도록 인덱스 매핑
+                const centerDistance = Math.abs(i - totalBars / 2) / (totalBars / 2);
+                const dataIndex = Math.floor(centerDistance * (usableBins - 1));
+                const value = dataArray[dataIndex] || 0;
+                
+                const percent = value / 255;
+                const minBarHeight = 4;
+                const maxBarHeight = height * 0.78;
+                const barHeight = Math.max(minBarHeight, percent * maxBarHeight);
+
+                const x = startX + i * (barWidth + gap);
+                const y = (height - barHeight) / 2;
+
+                // 둥근 모서리 막대
+                canvasCtx.beginPath();
+                if (canvasCtx.roundRect) {
+                    canvasCtx.roundRect(x, y, barWidth, barHeight, barWidth / 2);
+                } else {
+                    canvasCtx.rect(x, y, barWidth, barHeight);
+                }
+                canvasCtx.fill();
+            }
+
+            animationFrameId = requestAnimationFrame(renderVisualizer);
+        }
+
+        // 파일 업로드 및 로드 처리
+        function handleFileUpload(file) {
+            if (!file) return;
+
+            // 오디오 파일 검증 (MIME 타입 또는 확장자 확인)
+            const validExtensions = /\.(mp3|wav|ogg|m4a|aac|flac|webm|opus|wma)$/i;
+            if (!file.type.startsWith('audio/') && !validExtensions.test(file.name)) {
+                showToast('지원하지 않는 파일 형식입니다. 오디오 파일을 선택해주세요.');
+                return;
+            }
+
+            // 이전 ObjectURL 해제
+            if (currentObjectUrl) {
+                URL.revokeObjectURL(currentObjectUrl);
+            }
+
+            currentObjectUrl = URL.createObjectURL(file);
+            audioElement.src = currentObjectUrl;
+            
+            // UI 메타데이터 업데이트
+            fileNameDisplay.textContent = file.name;
+            fileSizeDisplay.textContent = formatFileSize(file.size);
+            
+            // 배속 및 피치 설정 재적용
+            applyPlaybackSpeed(currentSpeed, false);
+            applyPitchPreservation(preservePitchToggle.checked);
+
+            // 화면 전환
+            uploadSection.classList.add('hidden');
+            playerDashboard.classList.remove('hidden');
+            playerDashboard.classList.add('flex');
+
+            // 캔버스 크기 재계산 및 초기 선 그리기
+            setTimeout(() => {
+                resizeCanvas();
+                renderVisualizer();
+            }, 50);
+
+            showToast('오디오 파일이 준비되었습니다.');
+        }
+
+        // 드래그 앤 드롭 이벤트
+        uploadSection.addEventListener('click', () => audioFileInput.click());
+        changeFileBtn.addEventListener('click', () => audioFileInput.click());
+
+        audioFileInput.addEventListener('change', (e) => {
+            if (e.target.files && e.target.files[0]) {
+                handleFileUpload(e.target.files[0]);
+                e.target.value = ''; // 동일 파일 재선택 허용
+            }
+        });
+
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+            document.body.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+            });
+        });
+
+        uploadSection.addEventListener('dragenter', () => dragOverlay.classList.remove('hidden'));
+        uploadSection.addEventListener('dragover', () => dragOverlay.classList.remove('hidden'));
+        uploadSection.addEventListener('dragleave', (e) => {
+            if (!uploadSection.contains(e.relatedTarget)) {
+                dragOverlay.classList.add('hidden');
+            }
+        });
+        uploadSection.addEventListener('drop', (e) => {
+            dragOverlay.classList.add('hidden');
+            if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+                handleFileUpload(e.dataTransfer.files[0]);
+            }
+        });
+
+        // 플레이어 대시보드 상태에서도 파일 드롭 지원
+        playerDashboard.addEventListener('drop', (e) => {
+            if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+                handleFileUpload(e.dataTransfer.files[0]);
+            }
+        });
+
+        // 오디오 메타데이터 로드 완료 시
+        audioElement.addEventListener('loadedmetadata', () => {
+            const duration = audioElement.duration;
+            seekSlider.max = duration;
+            seekSlider.value = 0;
+            updateSliderBackground(seekSlider);
+
+            const formattedTotal = formatTime(duration);
+            originalDurationBadge.textContent = formattedTotal;
+            totalDurationDisplay.textContent = formattedTotal;
+            updateAdjustedDuration();
+        });
+
+        // 배속 적용 시 예상 총 재생 시간 업데이트
+        function updateAdjustedDuration() {
+            const duration = audioElement.duration;
+            if (isFinite(duration) && duration > 0) {
+                const adjusted = duration / currentSpeed;
+                adjustedDurationDisplay.textContent = formatTime(adjusted);
+            } else {
+                adjustedDurationDisplay.textContent = '00:00';
+            }
+        }
+
+        // 재생 / 일시정지 토글
+        function togglePlayPause() {
+            if (!audioElement.src) return;
+            initAudioVisualizer();
+
+            if (audioElement.paused) {
+                audioElement.play().catch(err => {
+                    console.error('재생 오류:', err);
+                    showToast('오디오를 재생할 수 없습니다.');
+                });
+            } else {
+                audioElement.pause();
+            }
+        }
+
+        playPauseBtn.addEventListener('click', togglePlayPause);
+
+        audioElement.addEventListener('play', () => {
+            playIcon.classList.add('hidden');
+            pauseIcon.classList.remove('hidden');
+            visualizerIdleText.classList.add('hidden');
+            cancelAnimationFrame(animationFrameId);
+            renderVisualizer();
+        });
+
+        audioElement.addEventListener('pause', () => {
+            playIcon.classList.remove('hidden');
+            pauseIcon.classList.add('hidden');
+            cancelAnimationFrame(animationFrameId);
+            renderVisualizer();
+        });
+
+        audioElement.addEventListener('ended', () => {
+            if (!isLooping) {
+                playIcon.classList.remove('hidden');
+                pauseIcon.classList.add('hidden');
+                visualizerIdleText.classList.remove('hidden');
+            }
+        });
+
+        // 재생 시간 업데이트
+        audioElement.addEventListener('timeupdate', () => {
+            if (!isSeeking) {
+                seekSlider.value = audioElement.currentTime;
+                updateSliderBackground(seekSlider);
+                currentTimeDisplay.textContent = formatTime(audioElement.currentTime);
+            }
+        });
+
+        // 탐색 바 (Seek Slider) 조작
+        seekSlider.addEventListener('input', () => {
+            isSeeking = true;
+            updateSliderBackground(seekSlider);
+            currentTimeDisplay.textContent = formatTime(parseFloat(seekSlider.value));
+        });
+
+        seekSlider.addEventListener('change', () => {
+            audioElement.currentTime = parseFloat(seekSlider.value);
+            isSeeking = false;
+        });
+
+        // 5초 뒤로 / 앞으로 이동
+        function skipTime(seconds) {
+            if (!audioElement.src || !isFinite(audioElement.duration)) return;
+            const newTime = Math.min(Math.max(0, audioElement.currentTime + seconds), audioElement.duration);
+            audioElement.currentTime = newTime;
+            seekSlider.value = newTime;
+            updateSliderBackground(seekSlider);
+            currentTimeDisplay.textContent = formatTime(newTime);
+        }
+
+        rewindBtn.addEventListener('click', () => skipTime(-5));
+        forwardBtn.addEventListener('click', () => skipTime(5));
+
+        // 반복 재생 토글
+        loopBtn.addEventListener('click', () => {
+            isLooping = !isLooping;
+            audioElement.loop = isLooping;
+            if (isLooping) {
+                loopBtn.classList.remove('text-toss-textMuted');
+                loopBtn.classList.add('text-toss-blue', 'bg-toss-blueLight');
+                loopIndicator.classList.remove('hidden');
+                showToast('반복 재생이 켜졌습니다.');
+            } else {
+                loopBtn.classList.add('text-toss-textMuted');
+                loopBtn.classList.remove('text-toss-blue', 'bg-toss-blueLight');
+                loopIndicator.classList.add('hidden');
+                showToast('반복 재생이 꺼졌습니다.');
+            }
+        });
+
+        // 볼륨 및 음소거 제어
+        function updateVolumeUI(vol) {
+            volumeSlider.value = vol;
+            updateSliderBackground(volumeSlider, '#3182F6', '#E5E8EB');
+            
+            if (vol === 0 || audioElement.muted) {
+                volumeIcon.setAttribute('data-lucide', 'volume-x');
+            } else if (vol < 0.5) {
+                volumeIcon.setAttribute('data-lucide', 'volume-1');
+            } else {
+                volumeIcon.setAttribute('data-lucide', 'volume-2');
+            }
+            lucide.createIcons();
+        }
+
+        volumeSlider.addEventListener('input', () => {
+            const vol = parseFloat(volumeSlider.value);
+            audioElement.volume = vol;
+            audioElement.muted = (vol === 0);
+            if (vol > 0) lastVolume = vol;
+            updateVolumeUI(vol);
+        });
+
+        muteBtn.addEventListener('click', () => {
+            if (audioElement.muted || audioElement.volume === 0) {
+                audioElement.muted = false;
+                const restoreVol = lastVolume > 0 ? lastVolume : 1.0;
+                audioElement.volume = restoreVol;
+                updateVolumeUI(restoreVol);
+            } else {
+                lastVolume = audioElement.volume;
+                audioElement.muted = true;
+                updateVolumeUI(0);
+            }
+        });
+
+        // 0.01단위 정밀 재생 속도 적용 핵심 함수
+        function applyPlaybackSpeed(rawSpeed, notify = false) {
+            // 부동소수점 오차 방지를 위해 소수점 둘째 자리 반올림
+            let clamped = Math.round(rawSpeed * 100) / 100;
+            clamped = Math.min(Math.max(0.10, clamped), 4.00);
+            
+            currentSpeed = clamped;
+            const formatted = currentSpeed.toFixed(2);
+
+            // 오디오 엘리먼트에 배속 적용
+            audioElement.playbackRate = currentSpeed;
+            audioElement.defaultPlaybackRate = currentSpeed;
+
+            // UI 동기화 (슬라이더, 숫자 입력창, 프리셋 버튼 하이라이트)
+            speedSlider.value = formatted;
+            updateSliderBackground(speedSlider);
+
+            if (document.activeElement !== speedNumberInput) {
+                speedNumberInput.value = formatted;
+            }
+
+            presetBtns.forEach(btn => {
+                const presetVal = parseFloat(btn.dataset.preset);
+                if (Math.abs(presetVal - currentSpeed) < 0.001) {
+                    btn.classList.remove('bg-toss-bg', 'text-toss-textSub');
+                    btn.classList.add('bg-toss-blue', 'text-white');
+                } else {
+                    btn.classList.add('bg-toss-bg', 'text-toss-textSub');
+                    btn.classList.remove('bg-toss-blue', 'text-white');
+                }
+            });
+
+            updateAdjustedDuration();
+
+            if (notify) {
+                showToast(`재생 속도 ${formatted}x`);
+            }
+        }
+
+        // 배속 슬라이더 이벤트
+        speedSlider.addEventListener('input', () => {
+            applyPlaybackSpeed(parseFloat(speedSlider.value), false);
+        });
+
+        // 숫자 직접 입력 이벤트
+        speedNumberInput.addEventListener('input', () => {
+            const val = parseFloat(speedNumberInput.value);
+            if (!isNaN(val) && val >= 0.10 && val <= 4.00) {
+                applyPlaybackSpeed(val, false);
+            }
+        });
+
+        speedNumberInput.addEventListener('blur', () => {
+            let val = parseFloat(speedNumberInput.value);
+            if (isNaN(val)) val = 1.00;
+            applyPlaybackSpeed(val, false);
+            speedNumberInput.value = currentSpeed.toFixed(2);
+        });
+
+        speedNumberInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                speedNumberInput.blur();
+            }
+        });
+
+        // 미세 조절 버튼 (-0.10, -0.01, +0.01, +0.10)
+        speedStepBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                const delta = parseFloat(btn.dataset.delta);
+                applyPlaybackSpeed(currentSpeed + delta, false);
+            });
+        });
+
+        // 프리셋 버튼 클릭
+        presetBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                const preset = parseFloat(btn.dataset.preset);
+                applyPlaybackSpeed(preset, false);
+            });
+        });
+
+        // 1.00x 초기화 버튼
+        resetSpeedBtn.addEventListener('click', () => {
+            applyPlaybackSpeed(1.00, true);
+        });
+
+        // 피치 보정 (음높이 유지) 토글
+        function applyPitchPreservation(preserve) {
+            if ('preservesPitch' in audioElement) {
+                audioElement.preservesPitch = preserve;
+            } else if ('mozPreservesPitch' in audioElement) {
+                audioElement.mozPreservesPitch = preserve;
+            } else if ('webkitPreservesPitch' in audioElement) {
+                audioElement.webkitPreservesPitch = preserve;
+            }
+        }
+
+        preservePitchToggle.addEventListener('change', (e) => {
+            const isChecked = e.target.checked;
+            applyPitchPreservation(isChecked);
+            showToast(isChecked ? '음높이(피치) 유지 켜짐' : '음높이 유지 꺼짐 (테이프 효과)');
+        });
+
+        // 단축키 안내 패널 토글
+        shortcutHelpBtn.addEventListener('click', () => {
+            shortcutPanel.classList.toggle('hidden');
+        });
+
+        // 전역 키보드 단축키
+        document.addEventListener('keydown', (e) => {
+            // 숫자 입력칸에 포커스된 경우 기본 입력 동작 우선
+            if (document.activeElement === speedNumberInput) return;
+            // 파일이 로드되지 않은 상태면 무시
+            if (!audioElement.src) return;
+
+            switch (e.code) {
+                case 'Space':
+                    e.preventDefault();
+                    togglePlayPause();
+                    break;
+                case 'ArrowLeft':
+                    e.preventDefault();
+                    skipTime(-5);
+                    break;
+                case 'ArrowRight':
+                    e.preventDefault();
+                    skipTime(5);
+                    break;
+                case 'ArrowUp':
+                    e.preventDefault();
+                    applyPlaybackSpeed(currentSpeed + 0.01, false);
+                    break;
+                case 'ArrowDown':
+                    e.preventDefault();
+                    applyPlaybackSpeed(currentSpeed - 0.01, false);
+                    break;
+                case 'KeyR':
+                    if (!e.metaKey && !e.ctrlKey) {
+                        e.preventDefault();
+                        applyPlaybackSpeed(1.00, true);
+                    }
+                    break;
+            }
+        });
+
+        // 초기 슬라이더 스타일 렌더링
+        window.addEventListener('DOMContentLoaded', () => {
+            updateSliderBackground(speedSlider);
+            updateSliderBackground(volumeSlider);
+            updateSliderBackground(seekSlider);
+        });
+    </script>
+</body>
+</html>
